@@ -9,20 +9,19 @@ This folder generates a **daily Markdown newsletter** from your chosen sources, 
 
 ## Quickstart
 
-From repo root:
-
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r ai_newsletter/src/requirements.txt
+uv venv
+source .venv/bin/activate
+uv pip install -r src/requirements.txt
 
 # set credentials for your provider (OpenAI/Anthropic/etc)
 export OPENAI_API_KEY='...'
 
-python ai_newsletter/src/main.py --dry-run
-python ai_newsletter/src/main.py
+python src/main.py --dry-run
+python src/main.py
 ```
 
-Output will be written to `newsletter/newsletter-YYYY-MM-DD-<model>.md`.
+Output will be written to `newsletter/YYYY-MM-DD-<model>.md`.
 
 ## Add a new source
 
@@ -64,10 +63,10 @@ Run every morning at 8am:
 crontab -e
 ```
 
-Add (adjust paths to your machine and venv):
+Add (adjust paths to your machine):
 
 ```bash
-0 8 * * * cd /Users/nho/Repositories/test-repo && /Users/nho/Repositories/test-repo/.venv/bin/python ai_newsletter/src/main.py >> ai_newsletter/newsletter/cron.log 2>&1
+0 8 * * * cd /Users/nho/SoftwareEngineeringNotes/ai_newsletter && .venv/bin/python src/main.py >> newsletter/cron.log 2>&1
 ```
 
 
