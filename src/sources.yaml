@@ -1,0 +1,151 @@
+# Add sources by appending new entries to this list.
+# Prefer RSS/Atom when available (type: rss).
+#
+# Fields:
+# - id: stable identifier (used for filenames/logging)
+# - name: display name
+# - type: rss | html
+# - feed_url: required for rss
+# - homepage_url: optional (used for display/debug)
+# - enabled: true/false
+# - watchlist: true/false (if true, item may appear in "Watchlist updates" section)
+#
+# Notes:
+# - If a site has no feed, set type: html and provide homepage_url.
+#   You can later add custom extraction rules if needed.
+
+sources:
+  - id: huggingface_blog
+    name: Hugging Face Blog
+    type: rss
+    feed_url: https://huggingface.co/blog/feed.xml
+    homepage_url: https://huggingface.co/blog
+    enabled: true
+
+  - id: aws_ml_blog
+    name: AWS Machine Learning Blog
+    type: rss
+    feed_url: https://aws.amazon.com/blogs/machine-learning/feed/
+    homepage_url: https://aws.amazon.com/blogs/machine-learning/
+    enabled: true
+
+  - id: simon_willison
+    name: Simon Willison
+    type: rss
+    feed_url: https://simonwillison.net/atom.xml
+    homepage_url: https://simonwillison.net/
+    enabled: true
+
+  - id: tao_of_mac
+    name: Tao of Mac
+    type: rss
+    feed_url: https://taoofmac.com/feeds/rss.xml
+    homepage_url: https://taoofmac.com/
+    enabled: true
+
+  - id: turing_post
+    name: Turing Post
+    type: html
+    # TODO: If you can find an official RSS/Atom feed, change type to rss and set feed_url.
+    homepage_url: https://www.turingpost.com/
+    enabled: true
+
+  - id: hacker_news
+    name: Hacker News
+    type: rss
+    feed_url: https://news.ycombinator.com/rss
+    homepage_url: https://news.ycombinator.com/
+    enabled: true
+
+  - id: litellm
+    name: LiteLLM
+    type: rss
+    feed_url: https://litellm.ai/feed.xml
+    homepage_url: https://litellm.ai/
+    enabled: true
+    watchlist: true
+
+  # Watchlist project sources (official release feeds). These help ensure you
+  # always see updates even if they don't show up in general AI news sources.
+  - id: kong_releases
+    name: Kong
+    type: rss
+    feed_url: https://github.com/Kong/kong/releases.atom
+    homepage_url: https://github.com/Kong/kong/releases
+    enabled: false
+    watchlist: true
+
+  - id: kong_blog
+    name: Kong Blog
+    type: html
+    homepage_url: https://konghq.com/blog
+    enabled: true
+    watchlist: true
+
+  - id: langfuse_releases
+    name: Langfuse
+    type: rss
+    feed_url: https://github.com/langfuse/langfuse/releases.atom
+    homepage_url: https://github.com/langfuse/langfuse/releases
+    enabled: false
+    watchlist: true
+
+  - id: mlflow_releases
+    name: MLflow
+    type: rss
+    feed_url: https://github.com/mlflow/mlflow/releases.atom
+    homepage_url: https://github.com/mlflow/mlflow/releases
+    enabled: false
+    watchlist: true
+
+  - id: kubeflow_releases
+    name: Kubeflow
+    type: rss
+    feed_url: https://github.com/kubeflow/kubeflow/releases.atom
+    homepage_url: https://github.com/kubeflow/kubeflow/releases
+    enabled: false
+    watchlist: true
+
+  - id: kubeflow_blog
+    name: Kubeflow Blog
+    type: html
+    homepage_url: https://www.kubeflow.org/blog/
+    enabled: true
+    watchlist: true
+
+  - id: vllm_releases
+    name: vLLM
+    type: rss
+    feed_url: https://github.com/vllm-project/vllm/releases.atom
+    homepage_url: https://github.com/vllm-project/vllm/releases
+    enabled: true
+    watchlist: true
+
+  - id: sglang_releases
+    name: SGLang
+    type: rss
+    # If this repo is incorrect for your team, replace it with the canonical one.
+    feed_url: https://github.com/sgl-project/sglang/releases.atom
+    homepage_url: https://github.com/sgl-project/sglang/releases
+    enabled: true
+    watchlist: true
+
+  - id: trellis
+    name: Trellis
+    type: html
+    # TODO: set this to the Trellis project URL your team uses.
+    homepage_url: https://github.com/
+    enabled: false
+    watchlist: true
+  - id: langfuse
+    name: Langfuse
+    type: html
+    homepage_url: https://langfuse.com/blog
+    enabled: true
+    watchlist: true
+  - id: mlflow
+    name: MLflow
+    type: html
+    homepage_url: https://mlflow.org/blog
+    enabled: true
+    watchlist: true
