@@ -65,6 +65,14 @@ sources:
     enabled: true
     watchlist: true
 
+  - id: litellm_releases
+    name: LiteLLM (GitHub Releases)
+    type: rss
+    feed_url: https://github.com/BerriAI/litellm/releases.atom
+    homepage_url: https://github.com/BerriAI/litellm/releases
+    enabled: true
+    watchlist: true
+
   # Watchlist project sources (official release feeds). These help ensure you
   # always see updates even if they don't show up in general AI news sources.
   - id: kong_releases
@@ -72,7 +80,7 @@ sources:
     type: rss
     feed_url: https://github.com/Kong/kong/releases.atom
     homepage_url: https://github.com/Kong/kong/releases
-    enabled: false
+    enabled: true
     watchlist: true
 
   - id: kong_blog
@@ -87,7 +95,7 @@ sources:
     type: rss
     feed_url: https://github.com/langfuse/langfuse/releases.atom
     homepage_url: https://github.com/langfuse/langfuse/releases
-    enabled: false
+    enabled: true
     watchlist: true
 
   - id: mlflow_releases
@@ -95,7 +103,7 @@ sources:
     type: rss
     feed_url: https://github.com/mlflow/mlflow/releases.atom
     homepage_url: https://github.com/mlflow/mlflow/releases
-    enabled: false
+    enabled: true
     watchlist: true
 
   - id: kubeflow_releases
@@ -103,7 +111,7 @@ sources:
     type: rss
     feed_url: https://github.com/kubeflow/kubeflow/releases.atom
     homepage_url: https://github.com/kubeflow/kubeflow/releases
-    enabled: false
+    enabled: true
     watchlist: true
 
   - id: kubeflow_blog

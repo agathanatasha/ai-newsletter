@@ -35,6 +35,7 @@ discover:
     - texture generation
     - 3d generation
     - trellis
+    - LibreChat
 
   # Extra relevance terms you can add without changing any other config.
   additional_relevance: []
@@ -47,18 +48,6 @@ discover:
   hackernews:
     enabled: true
     max_items_per_keyword: 3
-
-  # GitHub release notes (Atom feeds). Add/remove repos as needed.
-  github_releases:
-    enabled: true
-    repos:
-      - BerriAI/litellm
-      - langfuse/langfuse
-      - mlflow/mlflow
-      - kubeflow/kubeflow
-      - Kong/kong
-      # TODO: set this to the Trellis repo you mean (e.g. "microsoft/TRELLIS" if that's correct).
-      # - owner/trellis-repo
 
   # X/Twitter: optional RSS URLs (e.g. from RSSHub/Nitter/list RSS). Leave empty to disable.
   x:

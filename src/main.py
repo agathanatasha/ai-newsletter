@@ -5,7 +5,7 @@ import json
 import re
 import sys
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 from urllib.parse import urljoin, urlparse
@@ -138,6 +138,50 @@ def _parse_dt(dt_str: str, tz_name: str) -> Optional[datetime]:
         return None
 
 
+def _dt_from_feedparser_struct_time(
+    st: Any, tz_name: str
+) -> Optional[datetime]:
+    """
+    Convert feedparser's *_parsed (time.struct_time) to a tz-aware datetime.
+    We treat struct_time values as UTC (typical feedparser behavior) and convert
+    to the configured timezone for consistent comparisons.
+    """
+    if not st:
+        return None
+    try:
+        # struct_time supports indexing; first 6 are Y/M/D/H/M/S.
+        dt = datetime(int(st[0]), int(st[1]), int(st[2]), int(st[3]), int(st[4]), int(st[5]), tzinfo=dt_timezone.utc)
+        tz = gettz(tz_name)
+        return dt if tz is None else dt.astimezone(tz)
+    except Exception:
+        return None
+
+
+def _published_dt_from_rss_entry(entry: Any, tz_name: str) -> Optional[datetime]:
+    """
+    Best-effort publish datetime extraction from a feedparser entry.
+
+    Important: if we cannot determine a publish/update timestamp, return None
+    so callers can skip the item (prevents older content leaking into a
+    "last N hours" digest).
+    """
+    # Prefer parsed structs when available (more reliable than string parsing).
+    for attr in ("published_parsed", "updated_parsed", "created_parsed"):
+        dt = _dt_from_feedparser_struct_time(getattr(entry, attr, None), tz_name)
+        if dt is not None:
+            return dt
+
+    # Fall back to string fields.
+    for attr in ("published", "updated", "created"):
+        raw = getattr(entry, attr, None)
+        if raw:
+            dt = _parse_dt(str(raw), tz_name)
+            if dt is not None:
+                return dt
+
+    return None
+
+
 def _fetch_url(url: str, timeout_s: int = 20) -> Optional[str]:
     try:
         resp = requests.get(
@@ -171,6 +215,88 @@ def _extract_article_text(url: str) -> Optional[str]:
         return text.strip()
     except Exception:
         return None
+
+
+def _download_trafilatura(url: str) -> Optional[str]:
+    try:
+        return trafilatura.fetch_url(url)
+    except Exception:
+        return None
+
+
+def _extract_article_text_from_downloaded(downloaded: str) -> Optional[str]:
+    try:
+        if not downloaded:
+            return None
+        text = trafilatura.extract(
+            downloaded,
+            include_comments=False,
+            include_tables=False,
+            include_links=False,
+            favor_recall=False,
+        )
+        if not text:
+            return None
+        return text.strip()
+    except Exception:
+        return None
+
+
+def _extract_published_dt_from_downloaded(
+    *, downloaded: str, url: str, tz_name: str
+) -> Optional[datetime]:
+    """
+    Best-effort publish date extraction for HTML pages.
+
+    We try multiple trafilatura APIs because the exact import path/signature can vary.
+    If we cannot determine a publish date, return None.
+    """
+    if not downloaded:
+        return None
+
+    meta: Any = None
+    try:
+        if hasattr(trafilatura, "extract_metadata"):
+            try:
+                meta = trafilatura.extract_metadata(downloaded, url=url)
+            except TypeError:
+                meta = trafilatura.extract_metadata(downloaded)
+    except Exception:
+        meta = None
+
+    if meta is None:
+        try:
+            from trafilatura.metadata import extract_metadata as _extract_metadata  # type: ignore
+
+            try:
+                meta = _extract_metadata(downloaded, url=url)
+            except TypeError:
+                meta = _extract_metadata(downloaded)
+        except Exception:
+            meta = None
+
+    if meta is None:
+        return None
+
+    date_val = (
+        getattr(meta, "date", None)
+        or getattr(meta, "date_published", None)
+        or getattr(meta, "published", None)
+    )
+
+    if isinstance(date_val, datetime):
+        dt = date_val
+        tz = gettz(tz_name)
+        if tz is None:
+            return dt
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=tz)
+        return dt.astimezone(tz)
+
+    if date_val:
+        return _parse_dt(str(date_val), tz_name)
+
+    return None
 
 
 def _dedupe_keep_order(items: Iterable[dict], key: str) -> List[dict]:
@@ -368,66 +494,7 @@ def _iter_hackernews_discovery(
                     "published": created_at,
                     "content": content,
                     "watchlist": False,
-                }
-            )
-
-    return out
-
-
-def _iter_github_releases_discovery(
-    *,
-    repos: List[str],
-    since_dt: datetime,
-) -> Iterable[Dict[str, Any]]:
-    """
-    Pull GitHub releases Atom feeds for repos like "owner/repo".
-    """
-    if not repos:
-        return []
-
-    out: List[Dict[str, Any]] = []
-    seen_urls: set[str] = set()
-
-    for repo in repos:
-        repo = (repo or "").strip().strip("/")
-        if not repo or repo.count("/") != 1:
-            continue
-        owner, name = repo.split("/", 1)
-        feed_url = f"https://github.com/{owner}/{name}/releases.atom"
-        try:
-            feed = feedparser.parse(feed_url)
-        except Exception:
-            continue
-
-        for entry in getattr(feed, "entries", []) or []:
-            url = getattr(entry, "link", None) or ""
-            url = str(url).strip()
-            if not url or url in seen_urls:
-                continue
-
-            published = (
-                getattr(entry, "published", None)
-                or getattr(entry, "updated", None)
-                or ""
-            )
-            published_dt = _parse_dt(str(published), "UTC") if published else None
-            if published_dt is not None and published_dt < since_dt.astimezone(
-                published_dt.tzinfo
-            ):
-                continue
-
-            title = str(getattr(entry, "title", "") or "").strip()
-            summary = str(getattr(entry, "summary", "") or "").strip()
-
-            seen_urls.add(url)
-            out.append(
-                {
-                    "source": f"GitHub Releases: {repo}",
-                    "title": title or f"Release update for {repo}",
-                    "url": url,
-                    "published": str(published),
-                    "content": summary or title,
-                    "watchlist": False,
+                    "_raw_type": "hn",
                 }
             )
 
@@ -469,10 +536,12 @@ def _iter_x_rss_discovery(
                 or getattr(entry, "updated", None)
                 or ""
             )
-            published_dt = _parse_dt(str(published), "UTC") if published else None
-            if published_dt is not None and published_dt < since_dt.astimezone(
-                published_dt.tzinfo
-            ):
+            published_dt = _published_dt_from_rss_entry(entry, "UTC")
+            # Enforce the time window strictly: if we can't determine the publish
+            # time, skip to avoid leaking older content into the digest.
+            if published_dt is None:
+                continue
+            if published_dt.astimezone(since_dt.tzinfo) < since_dt:
                 continue
 
             title = str(getattr(entry, "title", "") or "").strip()
@@ -487,6 +556,7 @@ def _iter_x_rss_discovery(
                     "published": str(published),
                     "content": summary or title,
                     "watchlist": False,
+                    "_raw_type": "x",
                 }
             )
 
@@ -503,14 +573,12 @@ def _iter_rss_articles(
     for entry in feed.entries:
         url = getattr(entry, "link", None) or getattr(entry, "id", None)
         title = getattr(entry, "title", None) or ""
-        published_raw = (
-            getattr(entry, "published", None)
-            or getattr(entry, "updated", None)
-            or getattr(entry, "created", None)
-            or ""
-        )
-        published_dt = _parse_dt(published_raw, tz_name) if published_raw else None
-        if published_dt and published_dt < since_dt:
+        published_dt = _published_dt_from_rss_entry(entry, tz_name)
+        # Enforce the time window strictly: if we can't determine the publish
+        # time, skip to avoid leaking older content into the digest.
+        if published_dt is None:
+            continue
+        if published_dt < since_dt:
             continue
 
         summary = getattr(entry, "summary", None) or ""
@@ -518,9 +586,10 @@ def _iter_rss_articles(
             "source": source.name,
             "title": title.strip(),
             "url": str(url).strip() if url else "",
-            "published": published_dt.isoformat() if published_dt else published_raw,
+            "published": published_dt.isoformat(),
             "content": summary.strip(),
             "watchlist": bool(source.watchlist),
+            "_raw_type": "rss",
         }
 
 
@@ -571,10 +640,20 @@ def _iter_html_articles(
         return []
 
     # Generic fallback: crawl homepage links and try to extract text.
-    # We don’t reliably get publish dates for this mode, so we’ll just take a few
-    # and let the LLM select the best.
+    # We enforce the same `since_dt` time window as RSS by extracting publish
+    # dates from HTML metadata. If we can't determine a publish date, we skip the
+    # page to avoid leaking older content into a "last N hours" digest.
     for url in _candidate_links_from_homepage(source.homepage_url)[: max_articles * 2]:
-        text = _extract_article_text(url)
+        downloaded = _download_trafilatura(url)
+        if not downloaded:
+            continue
+        published_dt = _extract_published_dt_from_downloaded(
+            downloaded=downloaded, url=url, tz_name=tz_name
+        )
+        if published_dt is None or published_dt < since_dt:
+            continue
+
+        text = _extract_article_text_from_downloaded(downloaded)
         if not text:
             continue
         # Title guess: first line from extracted text is often a heading; keep it for LLM.
@@ -583,9 +662,10 @@ def _iter_html_articles(
             "source": source.name,
             "title": title_guess,
             "url": url,
-            "published": "",  # unknown
+            "published": published_dt.isoformat(),
             "content": text,
             "watchlist": bool(source.watchlist),
+            "_raw_type": "html",
         }
 
 
@@ -616,6 +696,7 @@ def _render_prompt(
     title: str,
     date_str: str,
     timezone: str,
+    since_hours: int,
     articles: List[dict],
 ) -> str:
     articles_json = json.dumps(articles, ensure_ascii=False, indent=2)
@@ -623,6 +704,7 @@ def _render_prompt(
         prompt_template.replace("{{TITLE}}", title)
         .replace("{{DATE}}", date_str)
         .replace("{{TIMEZONE}}", timezone)
+        .replace("{{SINCE_HOURS}}", str(since_hours))
         .replace("{{ARTICLES_JSON}}", articles_json)
     )
 
@@ -703,7 +785,7 @@ def main() -> int:
                 )
             )
 
-    # Built-in discovery (HN/GitHub releases/X RSS) controlled by config.yaml,
+    # Built-in discovery (HN/X RSS) controlled by config.yaml,
     # so you don't need to enumerate everything in sources.yaml.
     if _get_cfg_bool(cfg, ["discover", "enabled"], default=False):
         keywords = _get_cfg_list_str(cfg, ["discover", "keywords"], default=[])
@@ -722,21 +804,6 @@ def main() -> int:
                         keywords=keywords,
                         since_dt=since_dt,
                         max_items_per_keyword=hn_max,
-                    )
-                )
-            )
-
-        if _get_cfg_bool(
-            cfg, ["discover", "github_releases", "enabled"], default=False
-        ):
-            repos = _get_cfg_list_str(
-                cfg, ["discover", "github_releases", "repos"], default=[]
-            )
-            articles.extend(
-                list(
-                    _iter_github_releases_discovery(
-                        repos=repos,
-                        since_dt=since_dt,
                     )
                 )
             )
@@ -760,7 +827,11 @@ def main() -> int:
         url = a.get("url", "").strip()
         if not url:
             continue
-        extracted = _extract_article_text(url)
+        raw_type = str(a.get("_raw_type") or "").strip().lower()
+        extracted = None
+        # For HTML sources we already extracted full text (and paid the fetch cost).
+        if raw_type != "html":
+            extracted = _extract_article_text(url)
         content = extracted or a.get("content", "") or ""
         content = _truncate(content, max_chars=max_chars_per_article)
         enriched.append(
@@ -770,6 +841,8 @@ def main() -> int:
                 "url": url,
                 "published": a.get("published", ""),
                 "content": content,
+                "external_url": a.get("external_url", ""),
+                "watchlist": bool(a.get("watchlist", False)),
             }
         )
 
@@ -780,6 +853,7 @@ def main() -> int:
         title=title,
         date_str=date_str,
         timezone=timezone,
+        since_hours=since_hours,
         articles=enriched,
     )
 

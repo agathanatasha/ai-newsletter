@@ -5,7 +5,7 @@ This folder generates a **daily Markdown newsletter** from your chosen sources, 
 - Add/remove sources by editing `src/sources.yaml`
 - Edit the writing behavior by editing `src/prompt.md`
 - Switch models by editing `src/config.yaml` (`model:`)
-- Optionally enable built-in discovery (Hacker News + GitHub releases + optional X RSS) via `src/config.yaml` (`discover:`)
+- Optionally enable built-in discovery (Hacker News + optional X RSS) via `src/config.yaml` (`discover:`)
 
 ## Quickstart
 
@@ -22,6 +22,14 @@ python src/main.py
 ```
 
 Output will be written to `newsletter/YYYY-MM-DD-<model>.md`.
+
+## Time window (last N hours)
+
+The fetch window is controlled by `src/config.yaml`:
+
+- `since_hours: 36` means the job only includes items published in the **last 36 hours** (relative to `timezone:`).
+- RSS/Atom sources are filtered using each entry’s `published/updated` timestamp.
+- `type: html` sources (homepage crawling) are filtered by trying to extract a publish date from page metadata; if a publish date can’t be determined, the page is **skipped** to avoid older content leaking into the digest. Prefer RSS when possible.
 
 ## Add a new source
 
@@ -47,13 +55,24 @@ Set `model:` in `src/config.yaml` to any LiteLLM-supported model identifier, for
 
 Then set the relevant API key(s), e.g. `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`.
 
-## Discovery (HN + GitHub releases + optional X)
+## Discovery (HN + optional X)
 
 If you don't want to enumerate every site in `src/sources.yaml`, use `src/config.yaml` `discover:`:
 
 - **Hacker News**: keyword search via the HN Algolia API
-- **GitHub releases**: Atom feeds for repos you care about (Langfuse, MLflow, Kubeflow, LiteLLM, etc.)
 - **X/Twitter (optional)**: supply RSS URLs (from an RSS provider you trust) under `discover.x.rss_urls`
+
+For **GitHub releases**, add the repo Atom feeds as normal RSS sources in `src/sources.yaml`, e.g.:
+
+```yaml
+  - id: some_project_releases
+    name: Some Project (GitHub Releases)
+    type: rss
+    feed_url: https://github.com/OWNER/REPO/releases.atom
+    homepage_url: https://github.com/OWNER/REPO/releases
+    enabled: true
+    watchlist: true
+```
 
 ## Cron example
 
