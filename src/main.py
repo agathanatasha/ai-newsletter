@@ -5,7 +5,8 @@ import json
 import re
 import sys
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone as dt_timezone
+from datetime import datetime, timedelta
+from datetime import timezone as dt_timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 from urllib.parse import urljoin, urlparse
@@ -29,6 +30,20 @@ class Source:
     watchlist: bool = False
     feed_url: Optional[str] = None
     homepage_url: Optional[str] = None
+
+
+def _end_of_day(date_str: str, tz_name: str) -> Optional[datetime]:
+    """
+    Interpret YYYY-MM-DD as the end of that day in the configured timezone.
+    """
+    try:
+        tz = gettz(tz_name)
+        if tz is None:
+            return None
+        d = datetime.strptime(date_str.strip(), "%Y-%m-%d")
+        return datetime(d.year, d.month, d.day, 23, 59, 59, 999999, tzinfo=tz)
+    except Exception:
+        return None
 
 
 def _require_deps() -> None:
@@ -138,9 +153,7 @@ def _parse_dt(dt_str: str, tz_name: str) -> Optional[datetime]:
         return None
 
 
-def _dt_from_feedparser_struct_time(
-    st: Any, tz_name: str
-) -> Optional[datetime]:
+def _dt_from_feedparser_struct_time(st: Any, tz_name: str) -> Optional[datetime]:
     """
     Convert feedparser's *_parsed (time.struct_time) to a tz-aware datetime.
     We treat struct_time values as UTC (typical feedparser behavior) and convert
@@ -150,7 +163,15 @@ def _dt_from_feedparser_struct_time(
         return None
     try:
         # struct_time supports indexing; first 6 are Y/M/D/H/M/S.
-        dt = datetime(int(st[0]), int(st[1]), int(st[2]), int(st[3]), int(st[4]), int(st[5]), tzinfo=dt_timezone.utc)
+        dt = datetime(
+            int(st[0]),
+            int(st[1]),
+            int(st[2]),
+            int(st[3]),
+            int(st[4]),
+            int(st[5]),
+            tzinfo=dt_timezone.utc,
+        )
         tz = gettz(tz_name)
         return dt if tz is None else dt.astimezone(tz)
     except Exception:
@@ -266,7 +287,9 @@ def _extract_published_dt_from_downloaded(
 
     if meta is None:
         try:
-            from trafilatura.metadata import extract_metadata as _extract_metadata  # type: ignore
+            from trafilatura.metadata import (
+                extract_metadata as _extract_metadata,  # type: ignore
+            )
 
             try:
                 meta = _extract_metadata(downloaded, url=url)
@@ -423,7 +446,9 @@ def _get_cfg_list_str(
 def _iter_hackernews_discovery(
     *,
     keywords: List[str],
+    tz_name: str,
     since_dt: datetime,
+    until_dt: datetime,
     max_items_per_keyword: int,
 ) -> Iterable[Dict[str, Any]]:
     """
@@ -434,6 +459,7 @@ def _iter_hackernews_discovery(
         return []
 
     since_ts = int(since_dt.timestamp())
+    until_ts = int(until_dt.timestamp())
     seen_urls: set[str] = set()
     out: List[Dict[str, Any]] = []
 
@@ -447,7 +473,7 @@ def _iter_hackernews_discovery(
                 params={
                     "query": kw,
                     "tags": "story",
-                    "numericFilters": f"created_at_i>={since_ts}",
+                    "numericFilters": f"created_at_i>={since_ts},created_at_i<={until_ts}",
                     "hitsPerPage": max_items_per_keyword,
                 },
                 timeout=15,
@@ -472,6 +498,12 @@ def _iter_hackernews_discovery(
             points = hit.get("points", None)
             comments = hit.get("num_comments", None)
             created_at = str(hit.get("created_at") or "").strip()
+            created_at_dt = _parse_dt(created_at, tz_name)
+            # Defensive: even though the API is filtered, keep strict local bounds too.
+            if created_at_dt is None:
+                continue
+            if created_at_dt < since_dt or created_at_dt > until_dt:
+                continue
             snippet_bits = []
             if isinstance(points, int):
                 snippet_bits.append(f"{points} points")
@@ -505,6 +537,7 @@ def _iter_x_rss_discovery(
     *,
     rss_urls: List[str],
     since_dt: datetime,
+    until_dt: datetime,
 ) -> Iterable[Dict[str, Any]]:
     """
     Optional: parse RSS feeds that represent X/Twitter content (e.g. RSSHub/Nitter).
@@ -541,7 +574,12 @@ def _iter_x_rss_discovery(
             # time, skip to avoid leaking older content into the digest.
             if published_dt is None:
                 continue
-            if published_dt.astimezone(since_dt.tzinfo) < since_dt:
+            published_local = (
+                published_dt.astimezone(since_dt.tzinfo)
+                if since_dt.tzinfo is not None and published_dt.tzinfo is not None
+                else published_dt
+            )
+            if published_local < since_dt or published_local > until_dt:
                 continue
 
             title = str(getattr(entry, "title", "") or "").strip()
@@ -564,7 +602,7 @@ def _iter_x_rss_discovery(
 
 
 def _iter_rss_articles(
-    source: Source, tz_name: str, since_dt: datetime
+    source: Source, tz_name: str, since_dt: datetime, until_dt: datetime
 ) -> Iterable[Dict[str, Any]]:
     if not source.feed_url:
         return []
@@ -578,7 +616,7 @@ def _iter_rss_articles(
         # time, skip to avoid leaking older content into the digest.
         if published_dt is None:
             continue
-        if published_dt < since_dt:
+        if published_dt < since_dt or published_dt > until_dt:
             continue
 
         summary = getattr(entry, "summary", None) or ""
@@ -634,7 +672,11 @@ def _candidate_links_from_homepage(homepage_url: str, max_links: int = 40) -> Li
 
 
 def _iter_html_articles(
-    source: Source, tz_name: str, since_dt: datetime, max_articles: int
+    source: Source,
+    tz_name: str,
+    since_dt: datetime,
+    until_dt: datetime,
+    max_articles: int,
 ) -> Iterable[Dict[str, Any]]:
     if not source.homepage_url:
         return []
@@ -650,7 +692,7 @@ def _iter_html_articles(
         published_dt = _extract_published_dt_from_downloaded(
             downloaded=downloaded, url=url, tz_name=tz_name
         )
-        if published_dt is None or published_dt < since_dt:
+        if published_dt is None or published_dt < since_dt or published_dt > until_dt:
             continue
 
         text = _extract_article_text_from_downloaded(downloaded)
@@ -719,9 +761,13 @@ def main() -> int:
         help="Path to config YAML.",
     )
     parser.add_argument(
-        "--date",
+        "--as-of",
         default="",
-        help="Override date for output header/filename (YYYY-MM-DD). Default: today in configured timezone.",
+        help=(
+            "Set the time window end (inclusive). Accepts ISO datetime (e.g. 2025-12-23T08:00:00 "
+            "or 2025-12-23T08:00:00-05:00), or a date (YYYY-MM-DD) meaning end-of-day in the configured timezone. "
+            "If no timezone offset is provided, the configured timezone is assumed."
+        ),
     )
     parser.add_argument(
         "--dry-run",
@@ -759,10 +805,29 @@ def main() -> int:
         return 2
 
     now = _now(timezone)
-    date_str = args.date.strip() or now.strftime("%Y-%m-%d")
+
+    as_of_dt: Optional[datetime] = None
+    raw_as_of = args.as_of.strip()
+    if raw_as_of:
+        # Support YYYY-MM-DD as a convenience: interpret as end-of-day in configured tz.
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw_as_of):
+            as_of_dt = _end_of_day(raw_as_of, timezone)
+        else:
+            as_of_dt = _parse_dt(raw_as_of, timezone)
+        if as_of_dt is None:
+            print(
+                f"ERROR: Could not parse --as-of value: {args.as_of!r}",
+                file=sys.stderr,
+            )
+            return 2
+    else:
+        as_of_dt = now
+
+    date_str = as_of_dt.strftime("%Y-%m-%d")
     title = f"{title_base} — {date_str}"
 
-    since_dt = now - timedelta(hours=since_hours)
+    since_dt = as_of_dt - timedelta(hours=since_hours)
+    until_dt = as_of_dt
 
     prompt_template = prompt_path.read_text(encoding="utf-8")
     sources = _load_sources(sources_path)
@@ -775,12 +840,12 @@ def main() -> int:
     articles: List[Dict[str, Any]] = []
     for s in sources:
         if s.type == "rss":
-            articles.extend(list(_iter_rss_articles(s, timezone, since_dt)))
+            articles.extend(list(_iter_rss_articles(s, timezone, since_dt, until_dt)))
         elif s.type == "html":
             articles.extend(
                 list(
                     _iter_html_articles(
-                        s, timezone, since_dt, max_articles=max_articles
+                        s, timezone, since_dt, until_dt, max_articles=max_articles
                     )
                 )
             )
@@ -802,7 +867,9 @@ def main() -> int:
                 list(
                     _iter_hackernews_discovery(
                         keywords=keywords,
+                        tz_name=timezone,
                         since_dt=since_dt,
+                        until_dt=until_dt,
                         max_items_per_keyword=hn_max,
                     )
                 )
@@ -815,6 +882,7 @@ def main() -> int:
                     _iter_x_rss_discovery(
                         rss_urls=rss_urls,
                         since_dt=since_dt,
+                        until_dt=until_dt,
                     )
                 )
             )

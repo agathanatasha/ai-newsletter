@@ -157,3 +157,10 @@ sources:
     homepage_url: https://mlflow.org/blog
     enabled: true
     watchlist: true
+  - id: google_research
+    name: Google Research
+    type: rss
+    feed_url: https://research.google/blog/rss/
+    homepage_url: https://research.google/blog/
+    enabled: true
+    watchlist: true

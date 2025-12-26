@@ -22,7 +22,7 @@ Produce a single Markdown document with these sections in this order:
 1. `# {{TITLE}}`
 2. `## TL;DR` (5 bullets max)
 3. `## Top stories` (5 items max)
-4. `## Watchlist updates (Kong / Langfuse / MLflow / Kubeflow / LiteLLM)` (2–6 items)
+4. `## Watchlist updates` (2–6 items)
 5. `## Hacker News + X radar` (3–6 items; only if present in input)
 6. `## MLOps + Production` (3–6 items)
 7. `## 3D + Texture generation` (2–5 items)

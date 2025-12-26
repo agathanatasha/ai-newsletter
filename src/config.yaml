@@ -26,16 +26,15 @@ discover:
 
   # Topics your team cares about (used for Hacker News search + optional X RSS curation).
   keywords:
-    - kong ai gateway
-    - kong
-    - langfuse
-    - mlflow
-    - kubeflow
-    - litellm
     - texture generation
     - 3d generation
     - trellis
     - LibreChat
+    - Kubernetes
+    - nvidia
+    - gpu
+    - cuda
+    - tpu
 
   # Extra relevance terms you can add without changing any other config.
   additional_relevance: []

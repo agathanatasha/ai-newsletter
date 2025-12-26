@@ -31,6 +31,26 @@ The fetch window is controlled by `src/config.yaml`:
 - RSS/Atom sources are filtered using each entry’s `published/updated` timestamp.
 - `type: html` sources (homepage crawling) are filtered by trying to extract a publish date from page metadata; if a publish date can’t be determined, the page is **skipped** to avoid older content leaking into the digest. Prefer RSS when possible.
 
+## Generate a report for a previous date (backfill)
+
+By default, the script uses “now” as the window end. To generate a newsletter for a prior day, set the window end explicitly:
+
+```bash
+# Generate the newsletter "as of" end-of-day on 2025-12-23 (in config timezone),
+# and write output to newsletter/2025-12-23-<model>.md
+python src/main.py --as-of 2025-12-23
+```
+
+Or, if you want a specific cutoff time (instead of end-of-day):
+
+```bash
+# Treat 2025-12-23 08:00 as the window end (assumes config timezone if no offset is provided)
+python src/main.py --as-of "2025-12-23T08:00:00"
+```
+
+Notes:
+- Backfills work best with **RSS/Atom**. `type: html` sources only crawl the current homepage links, so they may not reliably surface older posts.
+
 ## Add a new source
 
 Edit `src/sources.yaml` and append:
