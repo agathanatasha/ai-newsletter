@@ -116,8 +116,9 @@ sources:
 
   - id: kubeflow_blog
     name: Kubeflow Blog
-    type: html
-    homepage_url: https://www.kubeflow.org/blog/
+    type: rss
+    feed_url: https://blog.kubeflow.org/feed.xml
+    homepage_url: https://blog.kubeflow.org/
     enabled: true
     watchlist: true
 

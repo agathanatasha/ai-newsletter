@@ -118,8 +118,9 @@ def _require_deps() -> None:
         print(
             "Missing Python dependency for ai_newsletter.\n\n"
             "Fix:\n"
-            "  python3 -m venv .venv && source .venv/bin/activate\n"
-            "  pip install -r ai_newsletter/src/requirements.txt\n\n"
+            "  uv venv\n"
+            "  source .venv/bin/activate\n"
+            "  uv pip install -r ai_newsletter/src/requirements.txt\n\n"
             f"Missing module: {e.name}",
             file=sys.stderr,
         )
@@ -637,6 +638,8 @@ def _candidate_links_from_homepage(homepage_url: str, max_links: int = 40) -> Li
         return []
 
     base = urlparse(homepage_url)
+    homepage_norm = homepage_url.rstrip("/")
+    base_path = (base.path or "").rstrip("/")
     soup = BeautifulSoup(html, "html.parser")
 
     links: List[str] = []
@@ -649,6 +652,20 @@ def _candidate_links_from_homepage(homepage_url: str, max_links: int = 40) -> Li
         if u.scheme not in ("http", "https"):
             continue
         if u.netloc != base.netloc:
+            continue
+        # For "homepage crawling" sources, stay under the configured homepage path.
+        #
+        # Example: if homepage_url is https://www.kubeflow.org/blog/ we should not
+        # accidentally ingest https://www.kubeflow.org/ (nav link) as an "article".
+        if base_path:
+            if not u.path.startswith(base_path + "/"):
+                continue
+        # Skip the homepage/listing page itself; it's rarely an article and often has
+        # "last modified" metadata that can look recent.
+        if abs_url.rstrip("/") == homepage_norm:
+            continue
+        # Skip obvious site roots (extra defense; common in nav bars).
+        if u.path in ("", "/"):
             continue
         # Skip obvious non-articles
         if any(
