@@ -13,7 +13,7 @@ sources_path: sources.yaml
 out_dir: ../newsletter
 
 # Fetch window. Cron-friendly default: include posts from the last 36 hours.
-since_hours: 36
+since_hours: 24
 
 # Safety limits to control prompt size.
 max_articles: 25

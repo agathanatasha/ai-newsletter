@@ -165,3 +165,10 @@ sources:
     homepage_url: https://research.google/blog/
     enabled: true
     watchlist: true
+  - id: embrace_the_red
+    name: Embrace the Red
+    type: rss
+    feed_url: https://embracethered.com/blog/index.xml
+    homepage_url: https://embracethered.com/blog/index.html
+    enabled: true
+    watchlist: false
