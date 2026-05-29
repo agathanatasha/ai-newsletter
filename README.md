@@ -6,6 +6,7 @@ This folder generates a **daily Markdown newsletter** from your chosen sources, 
 - Edit the writing behavior by editing `src/prompt.md`
 - Switch models by editing `src/config.yaml` (`model:`)
 - Optionally enable built-in discovery (Hacker News + optional X RSS) via `src/config.yaml` (`discover:`)
+- Optionally log newsletter LLM generations to Langfuse when Langfuse credentials are present
 
 ## Quickstart
 
@@ -22,6 +23,26 @@ python src/main.py
 ```
 
 Output will be written to `newsletter/YYYY-MM-DD-<model>.md`.
+
+## Optional Langfuse tracing
+
+Newsletter generation keeps working without Langfuse. To log the LLM generation
+trace, install the normal requirements and set your Langfuse project keys before
+running `src/main.py`:
+
+```bash
+export LANGFUSE_PUBLIC_KEY='...'
+export LANGFUSE_SECRET_KEY='...'
+
+# Optional for self-hosted Langfuse; omit for Langfuse Cloud.
+export LANGFUSE_BASE_URL='https://langfuse.example.com'
+
+python src/main.py
+```
+
+When configured, each non-dry-run newsletter records one `newsletter-generation`
+observation with the model, input messages, generated Markdown, token usage when
+LiteLLM returns it, article counts, prompt size, and output path.
 
 ## Time window (last N hours)
 

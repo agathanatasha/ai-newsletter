@@ -1,0 +1,12 @@
+> Generated: `11:59:07`
+> Model: `gemini/gemini-3.1-pro-preview`
+
+"name": "Superplane",
+            "url": "https://news.ycombinator.com/item?id=46793814",
+            "published": "2026-01-28T11:06:13Z",
+            "content": "Hey HN! We're Marko and Darko, building SuperPlane with a small tool. SuperPlane is an open source DevOps control plane for running event-driven workflows. It works across the tools teams already use like Git, CI/CD, incident response, observability, infra, notifications, etc.\nYou can think of SuperPlane as 'n8n/LangChain for DevOps'.\nHow do we do DevOps today? For many teams it's a mix of brittle scripts, one-off CI jobs, bespoke GitOps, and manual approvals scattered across channels.\nPipelines are often the only workflow engine available, but they’re not a great fit when a workflow needs to span multiple repos/tools, wait for humans, or run over hours and days. Previously we built a CI/CD company Semaphore so we've seen it first-hand.\nSuperPlane gives you a place to model these workflows as a system: connect your tools, define how events flow, and get a complete, queryable execution history for debugging, audit, and shared understanding.\nExamples of what you can do with SuperPlane today:\n- Cross-tool automation with guardrails: coordinate releases with approvals, time windows, checks, and rollback paths.\n- Human-in-the-loop operations: pause for sign-off, collect decisions, and resume where you left off.\n- Incident and on-call workflows: pull context from multiple systems, fan out notifications, and keep a work log.\n- Glue work you don't want to re-build: webhooks, retries, routing, payload transforms, and a unified run history.\nSee pre-built examples in the docs: https://docs.superplane.com/get-started/example-use-cases/\nProject status:\n- Self-hosted only right now, alpha release. Apache 2.\n- Integrates with GitHub, OpenAI, Dash0, PagerDuty, Slack, Cloudflare, Semaphore, AWS Lambda, SMTP, webhooks. Much more planned.\nLinks:\n- GitHub repo: https://github.com/superplanehq/superplane\n- Docs: https://docs.superplane.com\nCurious to hear your take, especially:\n1. What's the first DevOps workflow you’d want to encode?\n2. Which missing integrations matter most to you (eg GitLab, Rootly, Kubernetes, Datadog, Terraform, etc)?\nWe’ll be in the comments. Thanks for reading!",
+            "external_url": "",
+            "watchlist": false
+          }
+]
+-->

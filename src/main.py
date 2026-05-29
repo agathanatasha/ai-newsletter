@@ -11,6 +11,11 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 from urllib.parse import urljoin, urlparse
 
+try:
+    from .tracing import build_tracer, usage_details_from_response
+except ImportError:  # pragma: no cover - supports `python src/main.py`
+    from tracing import build_tracer, usage_details_from_response
+
 feedparser = None  # type: ignore[assignment]
 requests = None  # type: ignore[assignment]
 trafilatura = None  # type: ignore[assignment]
@@ -948,29 +953,52 @@ def main() -> int:
         print(f"Prompt chars: {len(rendered)}")
         return 0
 
-    response = completion(
-        model=model,
-        messages=[
-            {
-                "role": "system",
-                "content": "You write concise, well-cited AI/ML newsletters in Markdown. Follow the user's rules exactly.",
-            },
-            {"role": "user", "content": rendered},
-        ],
-    )
-
-    md = response.choices[0].message.content
-    if not md or not md.strip():
-        print("ERROR: LLM returned empty content", file=sys.stderr)
-        return 3
-
+    messages = [
+        {
+            "role": "system",
+            "content": "You write concise, well-cited AI/ML newsletters in Markdown. Follow the user's rules exactly.",
+        },
+        {"role": "user", "content": rendered},
+    ]
     model_suffix = _slugify_model_for_filename(model)
+    out_path = out_dir / f"{date_str}-{model_suffix}.md"
+    tracer = build_tracer()
+
+    with tracer.generation(
+        name="newsletter-generation",
+        model=model,
+        messages=messages,
+        metadata={
+            "date": date_str,
+            "timezone": timezone,
+            "since_hours": since_hours,
+            "sources_enabled": len(sources),
+            "article_count": len(enriched),
+            "prompt_chars": len(rendered),
+            "as_of": as_of_dt.isoformat(),
+            "output_path": str(out_path),
+        },
+    ) as generation:
+        response = completion(model=model, messages=messages)
+        md = response.choices[0].message.content
+        if not md or not md.strip():
+            generation.update(output=md or "")
+            tracer.flush()
+            print("ERROR: LLM returned empty content", file=sys.stderr)
+            return 3
+
+        update: Dict[str, Any] = {"output": md}
+        usage_details = usage_details_from_response(response)
+        if usage_details:
+            update["usage_details"] = usage_details
+        generation.update(**update)
+
     generated_at = now.strftime("%H:%M:%S")
     md = f"> Generated: `{generated_at}`\n> Model: `{model}`\n\n{md.strip()}\n"
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / f"{date_str}-{model_suffix}.md"
     out_path.write_text(md, encoding="utf-8")
+    tracer.flush()
     print(f"Wrote: {out_path} (model={model})")
     return 0
 
