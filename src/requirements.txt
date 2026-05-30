@@ -1,7 +1,7 @@
 beautifulsoup4==4.12.3
 feedparser==6.0.11
 langfuse>=4.7.0
-litellm==1.63.11
+litellm==1.86.2
 python-dateutil==2.9.0.post0
 python-dotenv==1.0.1
 PyYAML==6.0.2

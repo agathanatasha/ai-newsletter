@@ -109,8 +109,10 @@ def _require_deps() -> None:
         from bs4 import BeautifulSoup as _BeautifulSoup
         from dateutil import parser as _dateparser
         from dateutil.tz import gettz as _gettz
+        from dotenv import load_dotenv as _load_dotenv
         from litellm import completion as _completion
 
+        _ = _load_dotenv
         feedparser = _feedparser
         requests = _requests
         trafilatura = _trafilatura
@@ -130,6 +132,21 @@ def _require_deps() -> None:
             file=sys.stderr,
         )
         sys.exit(1)
+
+
+def _load_local_env(env_path: Path) -> bool:
+    """
+    Load the local .env file for local runs without overriding shell exports.
+    """
+    from dotenv import load_dotenv
+
+    return bool(
+        load_dotenv(dotenv_path=env_path.expanduser().resolve(), override=False)
+    )
+
+
+def _log_progress(message: str) -> None:
+    print(message, file=sys.stderr, flush=True)
 
 
 def _read_yaml(path: Path) -> dict:
@@ -773,6 +790,28 @@ def _render_prompt(
     )
 
 
+def _preflight_model(model: str) -> bool:
+    """
+    Make a tiny LLM call before expensive source fetching so bad model names or
+    credentials fail fast.
+    """
+    _log_progress(f"Validating model: {model}")
+    try:
+        completion(
+            model=model,
+            messages=[
+                {"role": "user", "content": "Reply with exactly: ok"},
+            ],
+            max_tokens=5,
+            temperature=0,
+        )
+    except Exception as e:
+        print(f"ERROR: Model preflight failed for {model!r}: {e}", file=sys.stderr)
+        return False
+    print(f"Model preflight successful for {model!r}")
+    return True
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Generate a daily AI/ML newsletter (Markdown)."
@@ -798,6 +837,8 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    script_dir = Path(__file__).resolve().parent
+    _load_local_env(script_dir / ".env")
     _require_deps()
 
     config_path = Path(args.config).expanduser().resolve()
@@ -824,6 +865,9 @@ def main() -> int:
             "ERROR: No model configured. Set `model:` in ai_newsletter/config.yaml",
             file=sys.stderr,
         )
+        return 2
+
+    if model and not args.dry_run and not _preflight_model(model):
         return 2
 
     now = _now(timezone)
@@ -913,7 +957,9 @@ def main() -> int:
     articles = _dedupe_keep_order(articles, key="url")
 
     enriched: List[Dict[str, Any]] = []
-    for a in articles[: max_articles * 2]:
+    candidate_articles = articles[: max_articles * 2]
+    total_candidates = len(candidate_articles)
+    for index, a in enumerate(candidate_articles, start=1):
         url = a.get("url", "").strip()
         if not url:
             continue
@@ -921,7 +967,18 @@ def main() -> int:
         extracted = None
         # For HTML sources we already extracted full text (and paid the fetch cost).
         if raw_type != "html":
+            _log_progress(f"Extracting article {index}/{total_candidates}: {url}")
             extracted = _extract_article_text(url)
+            if extracted:
+                _log_progress(f"Extracted article {index}/{total_candidates}: {url}")
+            else:
+                _log_progress(
+                    f"No extracted text for article {index}/{total_candidates}: {url}"
+                )
+        else:
+            _log_progress(
+                f"Using previously fetched HTML article {index}/{total_candidates}: {url}"
+            )
         content = extracted or a.get("content", "") or ""
         content = _truncate(content, max_chars=max_chars_per_article)
         enriched.append(
@@ -992,6 +1049,7 @@ def main() -> int:
         if usage_details:
             update["usage_details"] = usage_details
         generation.update(**update)
+        trace_url = tracer.trace_url()
 
     generated_at = now.strftime("%H:%M:%S")
     md = f"> Generated: `{generated_at}`\n> Model: `{model}`\n\n{md.strip()}\n"
@@ -999,6 +1057,8 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path.write_text(md, encoding="utf-8")
     tracer.flush()
+    if trace_url:
+        print(f"Langfuse trace: {trace_url}")
     print(f"Wrote: {out_path} (model={model})")
     return 0
 

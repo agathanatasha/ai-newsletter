@@ -22,13 +22,20 @@ python src/main.py --dry-run
 python src/main.py
 ```
 
+You can also put local credentials in `src/.env`; `src/main.py` always loads that
+file directly and keeps any values already exported in your shell.
+
+Normal runs validate the configured model with a tiny LiteLLM request before
+fetching sources, so a bad model name or missing provider credential fails fast.
+`--dry-run` skips the model call and only checks collection and prompt rendering.
+
 Output will be written to `newsletter/YYYY-MM-DD-<model>.md`.
 
 ## Optional Langfuse tracing
 
 Newsletter generation keeps working without Langfuse. To log the LLM generation
-trace, install the normal requirements and set your Langfuse project keys before
-running `src/main.py`:
+trace, install the normal requirements and set your Langfuse project keys in
+`src/.env` or export them before running `src/main.py`:
 
 ```bash
 export LANGFUSE_PUBLIC_KEY='...'
@@ -42,7 +49,9 @@ python src/main.py
 
 When configured, each non-dry-run newsletter records one `newsletter-generation`
 observation with the model, input messages, generated Markdown, token usage when
-LiteLLM returns it, article counts, prompt size, and output path.
+LiteLLM returns it, article counts, prompt size, and output path. The script
+validates the configured Langfuse credentials when tracing starts and prints the
+trace URL after a successful generation.
 
 ## Time window (last N hours)
 

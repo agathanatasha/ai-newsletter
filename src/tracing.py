@@ -24,6 +24,8 @@ class Tracer(Protocol):
 
     def flush(self) -> None: ...
 
+    def trace_url(self) -> Optional[str]: ...
+
 
 class _NoopGeneration:
     def update(self, **kwargs: Any) -> None:
@@ -42,6 +44,9 @@ class NoopTracer:
         return nullcontext(_NoopGeneration())
 
     def flush(self) -> None:
+        return None
+
+    def trace_url(self) -> Optional[str]:
         return None
 
 
@@ -70,6 +75,16 @@ class LangfuseTracer:
         if callable(flush):
             flush()
 
+    def trace_url(self) -> Optional[str]:
+        get_trace_url = getattr(self._client, "get_trace_url", None)
+        if not callable(get_trace_url):
+            return None
+        try:
+            value = get_trace_url()
+        except Exception:
+            return None
+        return value if isinstance(value, str) and value else None
+
 
 def _env(name: str) -> Optional[str]:
     value = os.environ.get(name)
@@ -89,7 +104,11 @@ def build_tracer() -> Tracer:
         return NoopTracer()
 
     try:
-        return LangfuseTracer(client=get_client())
+        client = get_client()
+        auth_check = getattr(client, "auth_check", None)
+        if callable(auth_check):
+            auth_check()
+        return LangfuseTracer(client=client)
     except Exception as exc:
         print(f"WARNING: Could not initialize Langfuse tracing; tracing disabled: {exc}")
         return NoopTracer()
