@@ -803,7 +803,7 @@ def _preflight_model(model: str) -> bool:
                 {"role": "user", "content": "Reply with exactly: ok"},
             ],
             max_tokens=5,
-            temperature=0,
+            temperature=1 if model == "openai/gpt-5.5" else 0,
         )
     except Exception as e:
         print(f"ERROR: Model preflight failed for {model!r}: {e}", file=sys.stderr)
